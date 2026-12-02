@@ -37,7 +37,7 @@ const QuoteEditor = () => {
   const [searchParams] = useSearchParams()
   const fromParam = searchParams.get('from')
   const navigate = useNavigate()
-  const { t, lang, company, toast } = useApp()
+  const { t, lang, company, toast, fxRateFor } = useApp()
 
   const [input, setInput] = useState<QuoteInput | null>(null)
   const [quote, setQuote] = useState<QuoteRecord | null>(null)
@@ -141,7 +141,11 @@ const QuoteEditor = () => {
 
   const liveErrors = useMemo(() => (input ? validateQuote(input, t) : {}), [input, t])
   const errors = showErrors ? liveErrors : {}
-  const doc = useMemo(() => (input ? buildDocument(input, quote?.currentVersion ?? 0) : null), [input, quote])
+  const effectiveRate = fxRateFor(input?.quoteDate || todayISO())
+  const doc = useMemo(
+    () => (input ? buildDocument(input, quote?.currentVersion ?? 0, { fxRate: effectiveRate }) : null),
+    [input, quote, effectiveRate],
+  )
   const dirty = useMemo(() => {
     if (!input) return false
     if (!quote) return true
@@ -167,9 +171,10 @@ const QuoteEditor = () => {
         quoteNo,
         quoteDate,
         lang,
+        fxRate: effectiveRate,
         validUntil: input.validUntil || addDays(quoteDate, 14),
       }
-      const document = buildDocument(savedInput, version)
+      const document = buildDocument(savedInput, version, { fxRate: effectiveRate })
       const profile = company ?? DEFAULT_COMPANY
       const logo = await resolveCompanyLogo(profile)
       const versionRecord: QuoteVersionRecord = {
@@ -350,7 +355,7 @@ const QuoteEditor = () => {
         <div className="min-w-0 space-y-5">
           <div className="grid items-start gap-4 md:grid-cols-2">
             <CompanyCard company={company} t={t} lang={lang} />
-            <MetaCard input={input} update={update} errors={errors} t={t} lang={lang} />
+            <MetaCard input={input} update={update} errors={errors} t={t} lang={lang} fxRate={effectiveRate} />
             <CustomerCard
               input={input}
               updateCustomer={updateCustomer}
@@ -390,6 +395,7 @@ const QuoteEditor = () => {
               resetFee={resetFee}
               t={t}
               lang={lang}
+              fxRate={effectiveRate}
             />
             <SupplierBornePanel doc={doc} t={t} lang={lang} />
           </section>

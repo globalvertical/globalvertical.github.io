@@ -1,5 +1,6 @@
-import { getDict, otherLang } from '../i18n'
+import { getDict } from '../i18n'
 import { DOC_THEMES, getTheme, type DocTheme } from '../themes'
+import { portShort } from '../catalog'
 import type {
   CompanyProfile,
   CoverageStatus,
@@ -34,12 +35,10 @@ const statusShort = (lang: Lang, status: CoverageStatus): string => {
       : coverage.excludedShort
 }
 
-const feeItemCell = (lang: Lang, line: ResolvedFeeLine, compact = false): string => {
-  const primary = lang === 'zh' ? line.nameZh : line.nameEn
-  const alt = lang === 'zh' ? line.nameEn : line.nameZh
-  if (compact) return `<div class="pd-fee-item" data-area="item"><b>${esc(primary)}</b> <span class="pd-alt">/ ${esc(alt)}</span></div>`
-  return `<div class="pd-fee-item" data-area="item"><b>${esc(primary)}</b><div class="pd-alt">${esc(alt)}</div></div>`
-}
+const feeItemCell = (lang: Lang, line: ResolvedFeeLine): string =>
+  `<div class="pd-fee-item" data-area="item"><b>${esc(
+    lang === 'zh' ? line.nameZh : line.nameEn,
+  )}</b></div>`
 
 const cardBlock = (
   title: string,
@@ -63,21 +62,21 @@ const cardBlock = (
 
 const headerBlock = (doc: QuoteDocument, company: CompanyProfile, logo: string, lang: Lang): string => {
   const dict = getDict(lang)
-  const alt = getDict(otherLang(lang))
   const logoHtml = logo ? `<img class="pd-logo" src="${logo}" alt="company logo" />` : ''
-  const contact = [company.addressZh, company.addressEn, company.phone, company.email, company.website]
+  const companyName = lang === 'zh' ? company.nameZh : company.nameEn
+  const address = lang === 'zh' ? company.addressZh : company.addressEn
+  const contact = [address, company.phone, company.email, company.website]
     .filter((item) => item && item.trim())
     .map(esc)
     .join(' · ')
   const serviceName = doc.meta.serviceTerm
     ? dict.terms.service[doc.meta.serviceTerm].name
-    : dict.empty.quotes
+    : '—'
   return `
   <div class="pd-header">
     ${logoHtml}
     <div class="pd-co">
-      <div class="pd-co-name">${esc(company.nameEn)}</div>
-      <div class="pd-co-name pd-co-cn">${esc(company.nameZh)}</div>
+      <div class="pd-co-name">${esc(companyName)}</div>
       <div class="pd-co-meta">${contact}</div>
     </div>
     <div class="pd-header-side">
@@ -89,8 +88,8 @@ const headerBlock = (doc: QuoteDocument, company: CompanyProfile, logo: string, 
   </div>
   <div class="pd-titlebar">
     <div>
-      <div class="pd-title">${esc(dict.doc.title)} <span>/ ${esc(dict.doc.titleEn)}</span></div>
-      <div class="pd-subtitle">${esc(dict.doc.subtitle)} · ${esc(alt.doc.subtitle)}</div>
+      <div class="pd-title">${esc(dict.doc.title)}</div>
+      <div class="pd-subtitle">${esc(dict.doc.subtitle)}</div>
     </div>
     <div class="pd-title-meta">
       <div>${esc(dict.fields.version)}: v${doc.meta.version || 1}</div>
@@ -107,13 +106,13 @@ const metaBlock = (doc: QuoteDocument, lang: Lang): string => {
     { label: dict.fields.quoteNo, value: doc.meta.quoteNo },
     { label: dict.fields.quoteDate, value: fmtDate(doc.meta.quoteDate) },
     { label: dict.fields.validUntil, value: fmtDate(doc.meta.validUntil) },
-    { label: dict.fields.tradeTerm, value: `${doc.meta.tradeTerm} · ${trade.full}` },
+    { label: dict.fields.tradeTerm, value: trade.name },
     {
       label: dict.fields.serviceTerm,
-      value: service ? `${service.name} · ${service.full}` : '—',
+      value: service ? service.name : '—',
     },
-    { label: dict.fields.pol, value: doc.meta.pol },
-    { label: dict.fields.pod, value: doc.meta.pod },
+    { label: dict.fields.pol, value: portShort(doc.meta.pol, lang) },
+    { label: dict.fields.pod, value: portShort(doc.meta.pod, lang) },
     { label: dict.fields.containers, value: doc.containerLabel },
   ]
   if (doc.meta.carrierRoute) {
@@ -167,8 +166,7 @@ const cargoCard = (doc: QuoteDocument, lang: Lang): string => {
     dict.cards.cargoTitle,
     '',
     [
-      { label: dict.fields.commodityCn, value: c.commodityCn },
-      { label: dict.fields.commodityEn, value: c.commodityEn },
+      { label: lang === 'zh' ? dict.fields.commodityCn : dict.fields.commodityEn, value: lang === 'zh' ? c.commodityCn : c.commodityEn },
       { label: dict.fields.hsCode, value: c.hsCode },
       { label: dict.fields.packages, value: num(c.packages) },
       { label: dict.fields.packageType, value: dict.packageType[c.packageType] },
@@ -183,13 +181,11 @@ const cargoCard = (doc: QuoteDocument, lang: Lang): string => {
 
 const stageHeader = (doc: QuoteDocument, stage: StageDoc, lang: Lang): string => {
   const dict = getDict(lang)
-  const alt = dict.stages[stage.code]
-  const stageLabel = lang === 'zh' ? `${alt.name} · ${alt.full}` : alt.name
   return `
   <div class="pd-stage">
     <div class="pd-stage-name">
       <span class="pd-stage-idx">${String(stage.order).padStart(2, '0')}</span>
-      <span>${esc(stageLabel)}</span>
+      <span>${esc(dict.stages[stage.code].name)}</span>
     </div>
     <div class="pd-stage-side">
       <span class="pd-chip pd-${stage.status}">${statusIcon(stage.status)} ${esc(statusLabel(lang, stage.status))}</span>
@@ -226,8 +222,6 @@ const stageSubtotalRow = (stage: StageDoc, lang: Lang): string => {
 
 const totalsBlock = (doc: QuoteDocument, lang: Lang): string => {
   const dict = getDict(lang)
-  const fx = doc.totals.fxRate || 7.2
-  const usdNonTax = Math.max(0, doc.totals.subtotalUsd - doc.totals.subtotalCny / fx)
   const rows = [
     { label: dict.totals.subtotal, value: doc.totals.subtotal, cls: '' },
     { label: dict.totals.tax, value: doc.totals.taxSubtotal, cls: '' },
@@ -237,22 +231,13 @@ const totalsBlock = (doc: QuoteDocument, lang: Lang): string => {
       cls: 'pd-total-muted',
     },
   ]
-  const currencyRows =
-    doc.totals.subtotalCny > 0
-      ? `<div class="pd-total-row"><span>${esc(dict.totals.cnySubtotal)}</span><b>CNY ${money(
-          doc.totals.subtotalCny,
-        )}</b></div>
-         <div class="pd-total-row"><span>${esc(dict.totals.usdSubtotal)}</span><b>USD ${money(
-           usdNonTax,
-         )}</b></div>
-         <div class="pd-fx">${esc(
-           dict.totals.fxNote.replace('{rate}', String(fx)),
-         )} · ${esc(dict.totals.converted)} USD ${money(doc.totals.subtotalUsd)}</div>`
-      : ''
+  const fxLine = dict.totals.fxApplied
+    .replace('{rate}', doc.totals.fxRate.toFixed(2))
+    .replace('{month}', doc.totals.fxMonth)
   return `
   <div class="pd-totals">
     <div class="pd-totals-title">${esc(dict.totals.title)}<span>${esc(dict.totals.currencyNote)}</span></div>
-    ${currencyRows}
+    <div class="pd-fx">${esc(fxLine)}</div>
     ${rows
       .map(
         (row) =>
@@ -310,7 +295,7 @@ const coverageSection = (doc: QuoteDocument, lang: Lang): string[] => {
     blocks.push(`
       <div class="pd-cov-stage">
         <span class="pd-stage-idx">${String(stage.order).padStart(2, '0')}</span>
-        ${esc(dict.stages[stage.code].name)} · ${esc(dict.stages[stage.code].full)}
+        ${esc(dict.stages[stage.code].name)}
         <span class="pd-chip pd-${stage.status}">${statusIcon(stage.status)} ${esc(statusLabel(lang, stage.status))}</span>
       </div>`)
     stage.lines.forEach((line, index) => {
@@ -318,9 +303,7 @@ const coverageSection = (doc: QuoteDocument, lang: Lang): string[] => {
       blocks.push(`
         <div class="pd-cov-row ${index % 2 === 1 ? 'pd-fee-odd' : ''}">
           <div>${esc(dict.stages[stage.code].short)}</div>
-          <div><b>${esc(lang === 'zh' ? line.nameZh : line.nameEn)}</b> <span class="pd-alt">/ ${esc(
-            lang === 'zh' ? line.nameEn : line.nameZh,
-          )}</span></div>
+          <div><b>${esc(lang === 'zh' ? line.nameZh : line.nameEn)}</b></div>
           <div><span class="pd-chip pd-${line.status}">${statusIcon(line.status)} ${esc(statusLabel(lang, line.status))}</span></div>
           <div class="pd-cov-remark">${esc(remark)}</div>
         </div>`)
@@ -383,8 +366,7 @@ const termsSection = (doc: QuoteDocument, company: CompanyProfile, lang: Lang): 
     <div class="pd-sign">
       <div class="pd-sign-co">
         <div class="pd-sign-k">${esc(dict.doc.signature)}</div>
-        <div class="pd-sign-name">${esc(company.nameEn)}</div>
-        <div class="pd-sign-name pd-alt">${esc(company.nameZh)}</div>
+        <div class="pd-sign-name">${esc(lang === 'zh' ? company.nameZh : company.nameEn)}</div>
       </div>
       <div class="pd-sign-note">${esc(dict.doc.stampNote)}</div>
     </div>`)

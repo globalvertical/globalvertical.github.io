@@ -230,6 +230,7 @@ export interface QuoteDocument {
   totals: {
     currency: Currency
     fxRate: number
+    fxMonth: string
     subtotal: number
     subtotalUsd: number
     subtotalCny: number

@@ -45,13 +45,12 @@ export const CompanyCard = ({
         <img src={logo} alt="logo" className="mt-0.5 h-10 w-auto max-w-[110px] object-contain" />
         <div className="min-w-0">
           <div className="truncate font-serif text-[13.5px] font-semibold leading-snug text-ink">
-            {company?.nameEn || '—'}
+            {lang === 'zh' ? company?.nameZh : company?.nameEn}
           </div>
-          <div className="truncate text-[12px] font-medium text-ink-soft">{company?.nameZh || '—'}</div>
+          <div className="truncate text-[11px] text-ink-mute">{lang === 'zh' ? company?.addressZh : company?.addressEn}</div>
         </div>
       </div>
       <div className="mt-3 space-y-1 text-[11px] leading-relaxed text-ink-mute">
-        <div>{lang === 'zh' ? company?.addressZh : company?.addressEn}</div>
         <div>{[company?.phone, company?.email].filter(Boolean).join(' · ')}</div>
         <div className="truncate">{company?.website}</div>
       </div>
@@ -333,12 +332,14 @@ export const MetaCard = ({
   errors,
   t,
   lang,
+  fxRate,
 }: {
   input: QuoteInput
   update: (patch: Partial<QuoteInput>) => void
   errors: Record<string, string>
   t: Dict
   lang: Lang
+  fxRate: number
 }) => {
   const validDays = input.quoteDate && input.validUntil ? daysBetween(input.quoteDate, input.validUntil) : 14
   return (
@@ -413,14 +414,13 @@ export const MetaCard = ({
             placeholder={t.common.optional}
           />
         </Field>
-        <Field label={t.fields.fxRate} hint={t.totals.fxNote.replace('{rate}', String(input.fxRate || 7.2))}>
-          <Input
-            type="number"
-            min={0}
-            step="0.01"
-            value={input.fxRate || 7.2}
-            onChange={(event) => update({ fxRate: toNumber(event.target.value) })}
-          />
+        <Field
+          label={t.fields.fxRate}
+          hint={t.totals.fxApplied
+            .replace('{rate}', fxRate.toFixed(2))
+            .replace('{month}', (input.quoteDate || '').slice(0, 7))}
+        >
+          <Input value={`1 USD = ${fxRate.toFixed(2)} CNY`} disabled />
         </Field>
       </div>
       <div className="mt-3 flex items-center justify-between rounded-md bg-cream/60 px-2.5 py-1.5 text-[10.5px] text-ink-mute">

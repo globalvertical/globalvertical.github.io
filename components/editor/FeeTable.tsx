@@ -1,6 +1,5 @@
 import { FEE_META, type FeeCode } from '@lib/catalog'
 import type { Dict } from '@lib/i18n'
-import { currencySymbol } from '@lib/pricing'
 import type { FeeInput, Lang, QuoteDocument, QuoteInput } from '@lib/types'
 import { money } from '@lib/utils'
 import { cn } from '@lib/utils'
@@ -13,6 +12,7 @@ export const FeeTable = ({
   resetFee,
   t,
   lang,
+  fxRate,
 }: {
   doc: QuoteDocument
   input: QuoteInput
@@ -20,6 +20,7 @@ export const FeeTable = ({
   resetFee: (code: string) => void
   t: Dict
   lang: Lang
+  fxRate: number
 }) => {
   const unitLabel = (line: { basis: string }): string =>
     line.basis === 'percent_of_value' ? '%' : line.basis === 'per_container' ? '' : ''
@@ -42,7 +43,7 @@ export const FeeTable = ({
                 {String(stage.order).padStart(2, '0')}
               </span>
               <span className="text-[12px] font-semibold text-ink">
-                {lang === 'zh' ? `${stage.nameZh} · ${stage.nameEn}` : stage.nameEn}
+                {lang === 'zh' ? stage.nameZh : stage.nameEn}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -57,6 +58,7 @@ export const FeeTable = ({
             const meta = FEE_META[line.code as FeeCode]
             const feeInput = input.fees[line.code]
             const isPercent = line.basis === 'percent_of_value'
+            const storesCny = meta.currency === 'CNY' && !isPercent
             return (
               <div
                 key={line.code}
@@ -78,7 +80,6 @@ export const FeeTable = ({
                     ) : null}
                   </div>
                   <div className="mt-0.5 text-[10px] leading-snug text-ink-mute">
-                    {lang === 'zh' && line.nameEn ? `${line.nameEn} · ` : ''}
                     {lang === 'zh' ? line.remarkZh : line.remarkEn}
                   </div>
                 </div>
@@ -91,15 +92,16 @@ export const FeeTable = ({
                     {line.currency} {money(line.amount)}
                   </div>
                   <div className="order-1 flex items-center gap-1 md:order-2">
-                    <span className="text-[9.5px] text-ink-mute">{isPercent ? '' : currencySymbol(line.currency)}</span>
+                    <span className="text-[9.5px] text-ink-mute">{isPercent ? '' : '$'}</span>
                     <input
                       type="number"
                       min={0}
                       step={isPercent ? '0.0001' : '0.01'}
-                      value={feeInput?.unitPrice ?? meta.defaultUnitPrice}
+                      value={line.unitPrice}
                       onChange={(event) => {
-                        const value = event.target.value === '' ? 0 : Number(event.target.value)
-                        setFee(line.code, { unitPrice: Number.isFinite(value) ? value : 0, overridden: true })
+                        const usd = event.target.value === '' ? 0 : Number(event.target.value)
+                        const native = storesCny ? Math.round((Number.isFinite(usd) ? usd : 0) * fxRate * 100) / 100 : usd
+                        setFee(line.code, { unitPrice: Number.isFinite(native) ? native : 0, overridden: true })
                       }}
                       className="h-6 w-[74px] rounded border border-line bg-white px-1.5 text-right text-[10.5px] tabular-nums text-ink outline-none focus:border-copper"
                       aria-label={`${lang === 'zh' ? line.nameZh : line.nameEn} ${t.editor.feeUnitPrice}`}

@@ -23,47 +23,52 @@ import type {
   SupplierStageDoc,
   TermExcludedDoc,
 } from './types'
+import { DEFAULT_FX_RATE, monthOf } from './fx'
 import { containerCount, containerLabel, daysBetween, money, round2 } from './utils'
 
 const DICTS = { zh, en }
-
-const DEFAULT_FX = 7.2
 
 const feeText = (code: FeeCode): { zh: string; en: string } => ({
   zh: DICTS.zh.fees[code],
   en: DICTS.en.fees[code],
 })
 
-export const currencySymbol = (currency: Currency): string => (currency === 'CNY' ? '¥' : '$')
-
+/**
+ * Quotations are shown entirely in USD. Domestic CNY unit costs are converted
+ * with the monthly company rate (admin maintained, default 6.5).
+ */
 export const toUsd = (amount: number, currency: Currency, fxRate: number): number => {
   if (currency === 'USD') return round2(amount)
-  const rate = fxRate > 0 ? fxRate : DEFAULT_FX
+  const rate = fxRate > 0 ? fxRate : DEFAULT_FX_RATE
   return round2(amount / rate)
+}
+
+export const unitToUsd = (unitPrice: number, currency: Currency, fxRate: number): number => {
+  if (currency === 'USD') return round2(unitPrice)
+  const rate = fxRate > 0 ? fxRate : DEFAULT_FX_RATE
+  return round2(unitPrice / rate)
 }
 
 const buildRemark = (
   code: FeeCode,
   basis: FeeBasis,
   qty: number,
-  unitPrice: number,
+  unitPriceUsd: number,
   cargoValue: number,
-  currency: Currency,
 ): { remarkZh: string; remarkEn: string } => {
   const meta = FEE_META[code]
-  const symbol = currencySymbol(currency)
   const partsZh: string[] = []
   const partsEn: string[] = []
 
   if (basis === 'per_container') {
-    partsZh.push(`按柜计 · ${qty} × ${symbol}${money(unitPrice)}`)
-    partsEn.push(`Per container · ${qty} × ${symbol}${money(unitPrice)}`)
+    partsZh.push(`按柜计 · ${qty} × USD ${money(unitPriceUsd)}`)
+    partsEn.push(`Per container · ${qty} × USD ${money(unitPriceUsd)}`)
   } else if (basis === 'per_shipment') {
-    partsZh.push(`按票计 · 1 × ${symbol}${money(unitPrice)}`)
-    partsEn.push(`Per shipment · 1 × ${symbol}${money(unitPrice)}`)
+    partsZh.push(`按票计 · 1 × USD ${money(unitPriceUsd)}`)
+    partsEn.push(`Per shipment · 1 × USD ${money(unitPriceUsd)}`)
   } else {
-    partsZh.push(`按货值计 · ${unitPrice}% × USD ${money(cargoValue)}`)
-    partsEn.push(`Percent of value · ${unitPrice}% × USD ${money(cargoValue)}`)
+    partsZh.push(`按货值计 · ${unitPriceUsd}% × USD ${money(cargoValue)}`)
+    partsEn.push(`Percent of value · ${unitPriceUsd}% × USD ${money(cargoValue)}`)
   }
 
   if (meta.noteZh) partsZh.push(meta.noteZh)
@@ -90,11 +95,17 @@ export const buildFeeLine = (
 ): ResolvedFeeLine => {
   const meta = FEE_META[code]
   const override = input.fees[code]
-  const unitPrice =
+  // Overrides are stored in the native currency of the fee master data.
+  const nativeUnitPrice =
     override && Number.isFinite(override.unitPrice) ? override.unitPrice : meta.defaultUnitPrice
+  const unitPriceUsd = unitToUsd(nativeUnitPrice, meta.currency, fxRate)
   const totalContainers = containerCount(input.containers)
   const qty = meta.basis === 'per_container' ? totalContainers : 1
-  const amount = computeFeeAmount(meta.basis, unitPrice, qty, input.cargo.value)
+  const amountUsd = round2(
+    meta.basis === 'percent_of_value'
+      ? (input.cargo.value * nativeUnitPrice) / 100
+      : unitPriceUsd * qty,
+  )
   const included = covered.has(code)
   const status: CoverageStatus = included
     ? meta.partialWhenIncluded
@@ -102,7 +113,7 @@ export const buildFeeLine = (
       : 'included'
     : 'excluded'
   const names = feeText(code)
-  const remark = buildRemark(code, meta.basis, qty, unitPrice, input.cargo.value, meta.currency)
+  const remark = buildRemark(code, meta.basis, qty, unitPriceUsd, input.cargo.value)
 
   return {
     code,
@@ -110,11 +121,11 @@ export const buildFeeLine = (
     nameEn: names.en,
     stage: meta.stage,
     basis: meta.basis,
-    unitPrice,
+    unitPrice: unitPriceUsd,
     qty,
-    amount,
-    amountUsd: toUsd(amount, meta.currency, fxRate),
-    currency: meta.currency,
+    amount: amountUsd,
+    amountUsd,
+    currency: 'USD',
     status,
     included,
     overridden: Boolean(override?.overridden),
@@ -127,8 +138,12 @@ export const buildFeeLine = (
   }
 }
 
-export const buildDocument = (input: QuoteInput, version = 0): QuoteDocument => {
-  const fxRate = input.fxRate && input.fxRate > 0 ? input.fxRate : DEFAULT_FX
+export const buildDocument = (
+  input: QuoteInput,
+  version = 0,
+  options: { fxRate?: number } = {},
+): QuoteDocument => {
+  const fxRate = options.fxRate && options.fxRate > 0 ? options.fxRate : input.fxRate || DEFAULT_FX_RATE
   const covered = resolveCoveredCodes(input.tradeTerm, input.serviceTerm)
   const lines = FEE_CODES.map((code) => buildFeeLine(input, code, covered, fxRate))
 
@@ -136,7 +151,6 @@ export const buildDocument = (input: QuoteInput, version = 0): QuoteDocument => 
     const stageLines = lines.filter((line) => line.stage === stage.code)
     const included = stageLines.filter((line) => line.included)
     const excluded = stageLines.filter((line) => !line.included)
-    const currency = stageLines[0]?.currency ?? 'USD'
     return {
       code: stage.code,
       order: index + 1,
@@ -144,11 +158,11 @@ export const buildDocument = (input: QuoteInput, version = 0): QuoteDocument => 
       nameEn: stage.nameEn,
       shortZh: stage.shortZh,
       shortEn: stage.shortEn,
-      currency,
+      currency: 'USD',
       status: stageStatusOf(stageLines.map((line) => line.status)),
-      subtotal: round2(included.reduce((sum, line) => sum + line.amount, 0)),
+      subtotal: round2(included.reduce((sum, line) => sum + line.amountUsd, 0)),
       subtotalUsd: round2(included.reduce((sum, line) => sum + line.amountUsd, 0)),
-      excludedSubtotal: round2(excluded.reduce((sum, line) => sum + line.amount, 0)),
+      excludedSubtotal: round2(excluded.reduce((sum, line) => sum + line.amountUsd, 0)),
       excludedSubtotalUsd: round2(excluded.reduce((sum, line) => sum + line.amountUsd, 0)),
       includedCount: included.length,
       totalCount: stageLines.length,
@@ -182,11 +196,6 @@ export const buildDocument = (input: QuoteInput, version = 0): QuoteDocument => 
   const taxLines = includedLines.filter((line) => line.stage === 'tax')
 
   const subtotalUsd = round2(includedNonTax.reduce((sum, line) => sum + line.amountUsd, 0))
-  const subtotalCny = round2(
-    includedNonTax
-      .filter((line) => line.currency === 'CNY')
-      .reduce((sum, line) => sum + line.amount, 0),
-  )
   const taxSubtotalUsd = round2(taxLines.reduce((sum, line) => sum + line.amountUsd, 0))
   const totalUsd = round2(subtotalUsd + taxSubtotalUsd)
   const excludedReferenceUsd = round2(
@@ -224,8 +233,8 @@ export const buildDocument = (input: QuoteInput, version = 0): QuoteDocument => 
       nameZh: names.zh,
       nameEn: names.en,
       stage: FEE_META[code].stage,
-      currency: FEE_META[code].currency,
-      amount: line ? line.amount : 0,
+      currency: 'USD',
+      amount: line ? line.amountUsd : 0,
       amountUsd: line ? line.amountUsd : 0,
     }
   })
@@ -270,9 +279,10 @@ export const buildDocument = (input: QuoteInput, version = 0): QuoteDocument => 
     totals: {
       currency: 'USD',
       fxRate,
+      fxMonth: monthOf(input.quoteDate),
       subtotal: subtotalUsd,
       subtotalUsd,
-      subtotalCny,
+      subtotalCny: 0,
       taxSubtotal: taxSubtotalUsd,
       taxSubtotalUsd,
       total: totalUsd,

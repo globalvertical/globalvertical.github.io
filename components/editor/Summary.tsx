@@ -22,7 +22,6 @@ export const TotalsPanel = ({
   showExport?: boolean
 }) => {
   const disabled = !doc.meta.serviceTerm || exporting !== null
-  const usdNonTax = Math.max(0, doc.totals.subtotalUsd - doc.totals.subtotalCny / (doc.totals.fxRate || 7.2))
 
   return (
     <div className="rounded-xl border border-line bg-white shadow-card">
@@ -31,21 +30,11 @@ export const TotalsPanel = ({
         <span className="text-[10px] uppercase tracking-wider text-ink-mute">{t.totals.currencyNote}</span>
       </div>
       <div className="space-y-1.5 px-4 py-3">
-        {doc.totals.subtotalCny > 0 ? (
-          <>
-            <div className="flex items-baseline justify-between text-[11.5px]">
-              <span className="text-ink-mute">{t.totals.cnySubtotal}</span>
-              <span className="tabular-nums">¥{money(doc.totals.subtotalCny)}</span>
-            </div>
-            <div className="flex items-baseline justify-between text-[11.5px]">
-              <span className="text-ink-mute">{t.totals.usdSubtotal}</span>
-              <span className="tabular-nums">${money(usdNonTax)}</span>
-            </div>
-            <div className="text-[9.5px] text-ink-mute">
-              {t.totals.fxNote.replace('{rate}', String(doc.totals.fxRate))} · {t.totals.converted}
-            </div>
-          </>
-        ) : null}
+        <div className="pb-1 text-[9.5px] leading-relaxed text-ink-mute">
+          {t.totals.fxApplied
+            .replace('{rate}', doc.totals.fxRate.toFixed(2))
+            .replace('{month}', doc.totals.fxMonth)}
+        </div>
         <div className="flex items-baseline justify-between text-[12px]">
           <span className="text-ink-mute">{t.totals.subtotal}</span>
           <span className="font-medium tabular-nums">${money(doc.totals.subtotal)}</span>

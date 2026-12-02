@@ -10,6 +10,7 @@ import {
   setSetting,
 } from './db'
 import { loadDefaultLogoDataUrl } from './export/logo'
+import { DEFAULT_FX_RATE, currentMonth } from './fx'
 import type {
   CargoInfo,
   CompanyProfile,
@@ -25,8 +26,8 @@ import type {
 import { addDays, nowISO, todayISO, uid } from './utils'
 
 export const DEFAULT_COMPANY: CompanyProfile = {
-  nameEn: 'GLOBAL VERTICAL LOGISTICS CO., LTD.',
-  nameZh: '环球垂直物流有限公司',
+  nameEn: 'GlobalVertical',
+  nameZh: '环球沃客',
   addressEn: 'Room 1208, No. 88 Tianshan Road, Changning District, Shanghai, China',
   addressZh: '中国上海市长宁区天山路 88 号 1208 室',
   phone: '+86 21 6234 8890',
@@ -245,7 +246,7 @@ const makeInput = (
     pod: definition.pod,
     carrierRoute: definition.carrierRoute,
     exchangeNote: definition.exchangeNote,
-    fxRate: 7.2,
+    fxRate: DEFAULT_FX_RATE,
     shipper: { ...definition.shipper },
     customer: customerOf(definition.customer),
     cargo: { ...definition.cargo },
@@ -259,6 +260,11 @@ const makeInput = (
 export const seedDataIfNeeded = async (): Promise<void> => {
   const seeded = await getSetting<boolean>('seeded')
   if (seeded) return
+
+  const existingRates = await getSetting<Record<string, number>>('fxRates')
+  if (!existingRates) {
+    await setSetting('fxRates', { [currentMonth()]: DEFAULT_FX_RATE })
+  }
 
   const existingCompany = await getCompany()
   if (!existingCompany) {

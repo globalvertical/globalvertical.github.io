@@ -86,7 +86,9 @@ export const exportQuotePdf = async (
     for (let index = 0; index < pages.length; index += 1) {
       const page = document.createElement('div')
       page.className = 'pd-page'
-      const footerLeft = `${dict.pdf.footerQuote.replace('{no}', doc.meta.quoteNo)} · ${company.nameEn}`
+      const footerLeft = `${dict.pdf.footerQuote.replace('{no}', doc.meta.quoteNo)} · ${
+        lang === 'zh' ? company.nameZh : company.nameEn
+      }`
       const footerRight = dict.pdf.page
         .replace('{page}', String(index + 1))
         .replace('{total}', String(totalPages))

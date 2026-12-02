@@ -31,8 +31,7 @@ export const MatrixSection = ({
     update({ tradeTerm, serviceTerm: nextService })
   }
 
-  const serviceName = (code: ServiceTerm): string =>
-    lang === 'zh' ? `${t.terms.service[code].name} · ${t.terms.service[code].full}` : t.terms.service[code].name
+  const serviceName = (code: ServiceTerm): string => t.terms.service[code].name
 
   return (
     <Card className="p-4 sm:p-5">
@@ -61,9 +60,6 @@ export const MatrixSection = ({
               <div className="flex items-center justify-between">
                 <span className="font-serif text-[15px] font-semibold">{term}</span>
                 {active ? <IconCheck size={15} className="text-copper-soft" /> : null}
-              </div>
-              <div className={cn('mt-0.5 text-[11px]', active ? 'text-cream/70' : 'text-ink-mute')}>
-                {t.terms.trade[term].full}
               </div>
               <div className={cn('mt-1.5 text-[11px] leading-snug', active ? 'text-cream/85' : 'text-ink-soft')}>
                 {t.terms.trade[term].desc}

@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { Spinner } from './components/ui'
 import { useApp } from './state/AppContext'
+import AdminPage from './pages/Admin'
 import CompanyProfilePage from './pages/CompanyProfile'
 import Dashboard from './pages/Dashboard'
 import QuoteEditor from './pages/QuoteEditor'
@@ -52,6 +53,7 @@ const App = () => {
         <Route path="/quotes/:id" element={<QuoteEditor />} />
         <Route path="/quotes/:id/versions/:version" element={<QuoteVersionPage />} />
         <Route path="/company" element={<CompanyProfilePage />} />
+        <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AppShell>

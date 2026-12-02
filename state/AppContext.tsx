@@ -7,7 +7,16 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { getCompany, openDb } from '@lib/db'
+import { getCompany, getFxRates, openDb, saveFxRates as persistFxRates } from '@lib/db'
+import {
+  ADMIN_PASS,
+  ADMIN_SESSION_KEY,
+  ADMIN_USER,
+  DEFAULT_FX_RATE,
+  normalizeFxTable,
+  resolveFxRate,
+  type FxRateTable,
+} from '@lib/fx'
 import { getDict, type Dict } from '@lib/i18n'
 import { seedDataIfNeeded } from '@lib/seed'
 import type { CompanyProfile, Lang } from '@lib/types'
@@ -25,6 +34,14 @@ const readStoredLang = (): Lang => {
   return 'zh'
 }
 
+const readAdminSession = (): boolean => {
+  try {
+    return sessionStorage.getItem(ADMIN_SESSION_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 export interface ToastItem {
   id: string
   message: string
@@ -40,6 +57,12 @@ interface AppContextValue {
   company: CompanyProfile | null
   refreshCompany: () => Promise<void>
   toast: (message: string, tone?: 'ok' | 'error') => void
+  fxRates: FxRateTable
+  fxRateFor: (dateISO?: string) => number
+  saveFxRates: (table: FxRateTable) => Promise<void>
+  admin: boolean
+  loginAdmin: (user: string, pass: string) => boolean
+  logoutAdmin: () => void
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -53,6 +76,8 @@ export const useApp = (): AppContextValue => {
 export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [lang, setLangState] = useState<Lang>(readStoredLang)
   const [company, setCompany] = useState<CompanyProfile | null>(null)
+  const [fxRates, setFxRates] = useState<FxRateTable>({})
+  const [admin, setAdmin] = useState<boolean>(readAdminSession)
   const [ready, setReady] = useState(false)
   const [bootError, setBootError] = useState<string | null>(null)
   const [toasts, setToasts] = useState<ToastItem[]>([])
@@ -82,6 +107,39 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }, 3800)
   }, [])
 
+  const fxRateFor = useCallback(
+    (dateISO?: string) => resolveFxRate(fxRates, dateISO, DEFAULT_FX_RATE),
+    [fxRates],
+  )
+
+  const saveFxRates = useCallback(async (table: FxRateTable) => {
+    const normalized = normalizeFxTable(table)
+    await persistFxRates(normalized)
+    setFxRates(normalized)
+  }, [])
+
+  const loginAdmin = useCallback((user: string, pass: string) => {
+    if (user.trim() === ADMIN_USER && pass === ADMIN_PASS) {
+      try {
+        sessionStorage.setItem(ADMIN_SESSION_KEY, '1')
+      } catch {
+        /* ignore */
+      }
+      setAdmin(true)
+      return true
+    }
+    return false
+  }, [])
+
+  const logoutAdmin = useCallback(() => {
+    try {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY)
+    } catch {
+      /* ignore */
+    }
+    setAdmin(false)
+  }, [])
+
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
   }, [lang])
@@ -92,9 +150,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       try {
         await openDb()
         await seedDataIfNeeded()
-        const profile = await getCompany()
+        const [profile, rates] = await Promise.all([getCompany(), getFxRates()])
         if (!cancelled) {
           setCompany(profile)
+          setFxRates(rates)
           setReady(true)
         }
       } catch (error) {
@@ -106,14 +165,50 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       }
     }
     void boot()
+    // Never leave the app stuck on the loading screen if IndexedDB is slow or
+    // blocked (private mode, another tab holding a transaction, ...).
+    const timeout = window.setTimeout(() => {
+      if (!cancelled) setReady(true)
+    }, 12000)
     return () => {
       cancelled = true
+      window.clearTimeout(timeout)
     }
   }, [])
 
   const value = useMemo<AppContextValue>(
-    () => ({ ready, bootError, lang, setLang, t, company, refreshCompany, toast }),
-    [ready, bootError, lang, setLang, t, company, refreshCompany, toast],
+    () => ({
+      ready,
+      bootError,
+      lang,
+      setLang,
+      t,
+      company,
+      refreshCompany,
+      toast,
+      fxRates,
+      fxRateFor,
+      saveFxRates,
+      admin,
+      loginAdmin,
+      logoutAdmin,
+    }),
+    [
+      ready,
+      bootError,
+      lang,
+      setLang,
+      t,
+      company,
+      refreshCompany,
+      toast,
+      fxRates,
+      fxRateFor,
+      saveFxRates,
+      admin,
+      loginAdmin,
+      logoutAdmin,
+    ],
   )
 
   return (

@@ -33,10 +33,10 @@ export const LanguageToggle = ({ compact }: { compact?: boolean }) => {
 }
 
 const Brand = () => {
-  const { company } = useApp()
+  const { company, t } = useApp()
   const logo = company?.logo || `${import.meta.env.BASE_URL}logo-placeholder.png`
   return (
-    <Link to="/" className="flex items-center gap-2.5">
+    <Link to="/admin" title={t.admin.loginTitle} aria-label={t.admin.loginTitle} className="flex items-center gap-2.5">
       <img src={logo} alt="logo" className="h-9 w-auto max-w-[118px] object-contain" />
       <div className="leading-tight">
         <div className="font-serif text-[15px] font-semibold tracking-tight text-ink">USFCL</div>

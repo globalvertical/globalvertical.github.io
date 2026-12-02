@@ -1,11 +1,14 @@
-import { getDict, otherLang } from '../i18n'
+import { getDict } from '../i18n'
+import { portShort } from '../catalog'
 import { getTheme, hexToArgb } from '../themes'
 import type { CompanyProfile, CoverageStatus, Lang, QuoteDocument } from '../types'
 import { downloadBlob, fmtDate, money, todayISO } from '../utils'
 import { extensionOf, prepareLogoForExport, stripDataUrlPrefix } from './logo'
 
-const SHEET_QUOTATION = 'Quotation · 报价单'
-const SHEET_COVERAGE = 'Coverage · 费用边界说明'
+const sheetNames = (lang: Lang) =>
+  lang === 'zh'
+    ? { quotation: '报价单', coverage: '费用边界说明' }
+    : { quotation: 'Quotation', coverage: 'Coverage' }
 
 const RED_SOFT = 'FFFBECE9'
 const RED = 'FF8C2F26'
@@ -32,7 +35,7 @@ export const exportQuoteExcel = async (
 ): Promise<ExcelResult> => {
   const ExcelJS = (await import('exceljs/dist/exceljs.min.js')).default
   const dict = getDict(lang)
-  const alt = getDict(otherLang(lang))
+  const sheets = sheetNames(lang)
   const theme = getTheme(doc.meta.themeId)
   const NAVY = hexToArgb(theme.primary)
   const CREAM = hexToArgb(theme.softStrong)
@@ -58,7 +61,7 @@ export const exportQuoteExcel = async (
   wb.created = new Date()
   wb.modified = new Date()
 
-  const ws = wb.addWorksheet(SHEET_QUOTATION, {
+  const ws = wb.addWorksheet(sheets.quotation, {
     properties: { defaultRowHeight: 55, tabColor: { argb: NAVY } },
     pageSetup: {
       paperSize: 9,
@@ -101,24 +104,23 @@ export const exportQuoteExcel = async (
 
   const trade = dict.terms.trade[doc.meta.tradeTerm]
   const service = doc.meta.serviceTerm ? dict.terms.service[doc.meta.serviceTerm] : null
-  const serviceLabel = service ? `${service.name}\n${service.full}` : '—'
+  const serviceLabel = service ? service.name : '—'
 
   /* Row 1 — logo anchor A1, company B1:C1, title D1 */
-  addRow(['', '', '', `${dict.doc.title} / ${dict.doc.titleEn}`], {
+  addRow(['', '', '', dict.doc.title], {
     merges: [[2, 3]],
     size: 12,
     bold: true,
   })
   const companyCell = ws.getCell('B1')
+  const companyName = lang === 'zh' ? company.nameZh : company.nameEn
+  const companyAddress = lang === 'zh' ? company.addressZh : company.addressEn
   companyCell.value = {
     richText: [
-      { font: { name: 'Times New Roman', size: 11, bold: true, color: { argb: NAVY } }, text: `${company.nameEn}\n` },
-      { font: { name: 'Times New Roman', size: 10, bold: true, color: { argb: NAVY } }, text: `${company.nameZh}\n` },
+      { font: { name: 'Times New Roman', size: 11, bold: true, color: { argb: NAVY } }, text: `${companyName}\n` },
       {
         font: { name: 'Times New Roman', size: 7.5, color: { argb: MUTED } },
-        text: `${
-          lang === 'zh' ? company.addressZh || company.addressEn : company.addressEn || company.addressZh
-        }\n`,
+        text: `${companyAddress}\n`,
       },
       {
         font: { name: 'Times New Roman', size: 7.5, color: { argb: MUTED } },
@@ -135,12 +137,12 @@ export const exportQuoteExcel = async (
       '{n}',
       String(doc.meta.validDays),
     )}`,
-    `${dict.fields.tradeTerm}\n${doc.meta.tradeTerm} · ${trade.full}`,
+    `${dict.fields.tradeTerm}\n${trade.name}`,
   ])
   addRow([
     `${dict.fields.serviceTerm}\n${serviceLabel}`,
-    `${dict.fields.pol}\n${doc.meta.pol}`,
-    `${dict.fields.pod}\n${doc.meta.pod}`,
+    `${dict.fields.pol}\n${portShort(doc.meta.pol, lang)}`,
+    `${dict.fields.pod}\n${portShort(doc.meta.pod, lang)}`,
     `${dict.fields.containers}\n${doc.containerLabel}${
       doc.meta.carrierRoute ? `\n${dict.fields.carrierRoute}: ${doc.meta.carrierRoute}` : ''
     }${doc.meta.exchangeNote ? `\n${dict.fields.exchangeNote}: ${doc.meta.exchangeNote}` : ''}`,
@@ -175,16 +177,18 @@ export const exportQuoteExcel = async (
   /* Rows 7–9 — cargo */
   const cargo = doc.cargo
   addRow([
-    `${dict.fields.commodityCn}\n${cargo.commodityCn}`,
-    `${dict.fields.commodityEn}\n${cargo.commodityEn}`,
+    `${
+      lang === 'zh' ? dict.fields.commodityCn : dict.fields.commodityEn
+    }\n${lang === 'zh' ? cargo.commodityCn : cargo.commodityEn}`,
     `${dict.fields.hsCode}\n${cargo.hsCode || '—'}`,
     `${dict.fields.packages}\n${cargo.packages.toLocaleString('en-US')}`,
+    `${dict.fields.packageType}\n${dict.packageType[cargo.packageType]}`,
   ])
   addRow([
-    `${dict.fields.packageType}\n${dict.packageType[cargo.packageType]}`,
     `${dict.fields.grossWeight}\n${cargo.grossWeight.toLocaleString('en-US', { maximumFractionDigits: 2 })}`,
     `${dict.fields.volume}\n${cargo.volume.toLocaleString('en-US', { maximumFractionDigits: 3 })}`,
     `${dict.fields.cargoValue}\nUSD ${money(cargo.value)}`,
+    `${dict.fields.containerQty}\n${doc.containerCount}`,
   ])
   addRow([`${dict.fields.containers}: ${doc.containerLabel}`, '', '', ''], { merges: [[1, 4]] })
 
@@ -215,11 +219,10 @@ export const exportQuoteExcel = async (
     )
     stage.lines.forEach((line, lineIndex) => {
       const primary = lang === 'zh' ? line.nameZh : line.nameEn
-      const secondary = lang === 'zh' ? line.nameEn : line.nameZh
       const remark = lang === 'zh' ? line.remarkZh : line.remarkEn
       addRow(
         [
-          `${primary}\n${secondary}`,
+          primary,
           statusText(line.status),
           `${line.included ? '' : '≈ '}${formatAmount(line.amount, line.currency)}`,
           `${line.currency} · ${remark}`,
@@ -243,27 +246,10 @@ export const exportQuoteExcel = async (
   })
 
   /* Totals */
-  const fxRate = doc.totals.fxRate || 7.2
-  const usdNonTax = Math.max(0, doc.totals.subtotalUsd - doc.totals.subtotalCny / fxRate)
-  if (doc.totals.subtotalCny > 0) {
-    addRow([dict.totals.cnySubtotal, '', formatAmount(doc.totals.subtotalCny, 'CNY'), 'CNY'], {
-      merges: [[1, 2]],
-      size: 10,
-    })
-    addRow([dict.totals.usdSubtotal, '', formatAmount(usdNonTax, 'USD'), 'USD'], {
-      merges: [[1, 2]],
-      size: 10,
-    })
-    addRow(
-      [
-        `${dict.totals.fxNote.replace('{rate}', String(fxRate))} · ${dict.totals.converted}`,
-        '',
-        formatAmount(doc.totals.subtotalUsd, 'USD'),
-        'USD',
-      ],
-      { merges: [[1, 2]], size: 9.5, color: MUTED },
-    )
-  }
+  const fxLine = dict.totals.fxApplied
+    .replace('{rate}', doc.totals.fxRate.toFixed(2))
+    .replace('{month}', doc.totals.fxMonth)
+  addRow([fxLine, '', '', ''], { merges: [[1, 4]], size: 9.5, color: MUTED })
   addRow([dict.totals.subtotal, '', formatAmount(doc.totals.subtotal), 'USD'], {
     merges: [[1, 2]],
     size: 10,
@@ -381,7 +367,7 @@ export const exportQuoteExcel = async (
     { merges: [[1, 4]], fill: SOFT, bold: true, size: 10 },
   )
   addRow(
-    [`${dict.doc.signature}: ${company.nameEn} / ${company.nameZh}`, '', '', ''],
+    [`${dict.doc.signature}: ${companyName}`, '', '', ''],
     { merges: [[1, 4]], size: 9.5 },
   )
 
@@ -400,7 +386,7 @@ export const exportQuoteExcel = async (
   }
 
   /* Sheet 2 — coverage by the six stages */
-  const ws2 = wb.addWorksheet(SHEET_COVERAGE, {
+  const ws2 = wb.addWorksheet(sheets.coverage, {
     properties: { defaultRowHeight: 55, tabColor: { argb: 'FFA46B2A' } },
     pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1 },
   })
@@ -437,7 +423,7 @@ export const exportQuoteExcel = async (
   addRow2(
     [
       dict.doc.coverageCols.stage,
-      `${dict.doc.coverageCols.item} / Items`,
+      dict.doc.coverageCols.item,
       dict.doc.coverageCols.status,
       dict.doc.coverageCols.remark,
     ],
@@ -461,7 +447,6 @@ export const exportQuoteExcel = async (
     )
     stage.lines.forEach((line, lineIndex) => {
       const primary = lang === 'zh' ? line.nameZh : line.nameEn
-      const secondary = lang === 'zh' ? line.nameEn : line.nameZh
       const remarkLocale = lang === 'zh' ? line.noteZh : line.noteEn
       const remark =
         remarkLocale ||
@@ -473,7 +458,7 @@ export const exportQuoteExcel = async (
       addRow2(
         [
           `${dict.stages[stage.code].short}`,
-          `${primary}\n${secondary}`,
+          `${primary}`,
           statusText(line.status),
           remark,
         ],

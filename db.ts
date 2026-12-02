@@ -1,4 +1,5 @@
 import type { CompanyProfile, QuoteRecord, QuoteVersionRecord } from './types'
+import type { FxRateTable } from './fx'
 
 const DB_NAME = 'usfcl-quotation-harness'
 const DB_VERSION = 1
@@ -152,6 +153,15 @@ export const getSetting = async <T>(key: string): Promise<T | undefined> => {
 
 export const setSetting = (key: string, value: unknown): Promise<void> =>
   dbPut<SettingRecord>(STORE_SETTINGS, { key, value })
+
+/* ------------------------------------------------------------------------- *
+ * Monthly FX rates (admin maintained, 1 USD = X CNY)
+ * ------------------------------------------------------------------------- */
+
+export const getFxRates = async (): Promise<FxRateTable> =>
+  (await getSetting<FxRateTable>('fxRates')) ?? {}
+
+export const saveFxRates = (table: FxRateTable): Promise<void> => setSetting('fxRates', table)
 
 /* ------------------------------------------------------------------------- *
  * Bulk / backup
