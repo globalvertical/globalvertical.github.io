@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-paper font-sans text-ink;
+    background-image: radial-gradient(circle at 12% -10%, #fdfbf6 0%, rgba(253, 251, 246, 0) 55%),
+      radial-gradient(circle at 100% 0%, #f7f2e8 0%, rgba(247, 242, 232, 0) 40%);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+  ::selection {
+    background: #ead9bd;
+  }
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer components {
+  .input {
+    @apply w-full rounded-md border border-line bg-white px-2.5 py-2 text-sm text-ink outline-none transition placeholder:text-ink-mute/70 focus:border-copper focus:ring-2 focus:ring-copper/15 disabled:cursor-not-allowed disabled:bg-paper/70;
+  }
+  .input-error {
+    @apply border-bad/60 focus:border-bad focus:ring-bad/10;
+  }
+  .label {
+    @apply mb-1 block text-[11px] font-medium tracking-[0.02em] text-ink-mute;
+  }
+  .label-required::after {
+    content: ' *';
+    @apply text-copper;
+  }
+  .card {
+    @apply rounded-xl border border-line bg-white shadow-card;
+  }
+  .card-pad {
+    @apply p-4 sm:p-5;
+  }
+  .eyebrow {
+    @apply text-[10px] font-semibold uppercase tracking-[0.22em] text-copper;
+  }
+  .table-th {
+    @apply whitespace-nowrap px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-mute;
+  }
+  .table-td {
+    @apply px-3 py-3 align-middle text-sm;
+  }
+}
+
+/* thin scrollbars for dense panels */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #d6cbb8 transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #d6cbb8;
+  border-radius: 999px;
+}
